@@ -1,0 +1,1280 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <title>LoL Overlay — Condensé</title>
+    <meta name="theme-color" content="#0b1220" />
+    <style>
+      :root {
+        --accent: #10b981;
+        --accent-ghost: rgba(16, 185, 129, 0.35);
+        --danger: #ef4444;
+        --danger-ghost: rgba(239, 68, 68, 0.35);
+        --text: #e5e7eb;
+        --muted: #9ca3af;
+        --spell: 42px;
+        --champ: 22px;
+        --gap: 5px;
+        --clear: 24px;
+        --alpha: 0.9; /* opacité carte 0..1 */
+      }
+      @media (max-width: 380px) {
+        :root {
+          --spell: 38px;
+          --champ: 20px;
+          --gap: 4px;
+          --clear: 22px;
+        }
+      }
+
+      /* Pas de scroll, fond transparent */
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: transparent;
+        overflow: hidden;
+        color: var(--text);
+        -webkit-font-smoothing: antialiased;
+      }
+      body {
+        font: 12.5px system-ui, -apple-system, Segoe UI, Roboto, Ubuntu,
+          sans-serif;
+      }
+
+      /* Anti sélection globale mais autoriser inputs */
+      html,
+      body,
+      * {
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-touch-callout: none;
+        box-sizing: border-box;
+      }
+      input,
+      textarea {
+        -webkit-user-select: text !important;
+        user-select: text !important;
+        -webkit-touch-callout: default !important;
+      }
+
+      .overlayWrap {
+        display: flex;
+        justify-content: center;
+        padding: 0;
+      }
+      .card {
+        background: rgba(15, 23, 42, var(--alpha));
+        backdrop-filter: blur(6px);
+        border: 1px solid #233042;
+        border-radius: 12px;
+        box-shadow: 0 10px 35px rgba(0, 0, 0, 0.35);
+        padding: 6px;
+        width: max-content;
+        transform-origin: top left;
+      }
+
+      .dragbar {
+        height: 6px;
+        margin-bottom: 2px;
+        border-radius: 8px;
+      }
+      .unlocked .dragbar {
+        -webkit-app-region: drag;
+        cursor: move;
+      }
+      .locked .dragbar {
+        -webkit-app-region: no-drag;
+      }
+
+      .bar {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 0;
+        margin-bottom: 2px;
+      }
+      .spacer {
+        flex: 1;
+      }
+      .gear {
+        width: 26px;
+        height: 26px;
+        border-radius: 8px;
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        border: 1px solid #2b3b51;
+        background: #1b2437;
+        color: #e5e7eb;
+        padding: 0;
+        line-height: 0;
+        -webkit-app-region: no-drag;
+      }
+      .gear svg {
+        display: block;
+      }
+
+      .menu {
+        position: absolute;
+        right: 6px;
+        top: 34px;
+        background: #0b1220;
+        border: 1px solid #2b3b51;
+        border-radius: 12px;
+        box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
+        padding: 8px;
+        display: none;
+        min-width: 210px;
+        z-index: 30;
+      }
+      .menuRow {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin: 4px 0;
+      }
+      .switch {
+        appearance: none;
+        width: 38px;
+        height: 20px;
+        border-radius: 9999px;
+        background: #334155;
+        position: relative;
+        outline: none;
+        cursor: pointer;
+        transition: background 0.15s;
+      }
+      .switch:after {
+        content: "";
+        position: absolute;
+        top: 3px;
+        left: 3px;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: #e5e7eb;
+        transition: transform 0.15s;
+      }
+      .switch:checked {
+        background: var(--accent);
+      }
+      .switch:checked:after {
+        transform: translateX(16px);
+      }
+      .danger {
+        background: #1f2937;
+        color: #fecaca;
+        border: 1px solid #7f1d1d;
+      }
+      .small {
+        font-size: 11px;
+        color: #94a3b8;
+      }
+
+      .row {
+        display: grid;
+        grid-template-columns: var(--champ) var(--spell) var(--spell) var(
+            --clear
+          );
+        gap: var(--gap);
+        align-items: center;
+        margin: 2px 0;
+      }
+      .row.empty {
+        grid-template-columns: var(--champ) 1fr var(--clear);
+      }
+
+      .champ {
+        width: var(--champ);
+        height: var(--champ);
+        border-radius: 7px;
+        object-fit: cover;
+        background: #0b1220;
+        border: 1px solid #233042;
+      }
+      .slot {
+        width: var(--champ);
+        height: var(--champ);
+        border-radius: 7px;
+        background: #0f172a;
+        display: grid;
+        place-items: center;
+        color: #9ca3af;
+        font-size: 11px;
+        border: 1px dashed #263042;
+      }
+
+      .spell {
+        width: var(--spell);
+        height: var(--spell);
+        border-radius: 10px;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        overflow: hidden;
+        position: relative;
+        background: #0f172a;
+        transition: border-color 0.15s, box-shadow 0.15s, filter 0.15s,
+          opacity 0.15s;
+      }
+      .spell img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        pointer-events: none;
+      }
+      .spell.up {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 2px var(--accent-ghost) inset;
+      }
+      .spell.cd {
+        filter: grayscale(100%);
+        opacity: 0.85;
+        border-color: var(--danger);
+        box-shadow: 0 0 0 2px var(--danger-ghost) inset;
+      }
+      .badge {
+        position: absolute;
+        top: -6px;
+        right: -6px;
+        min-width: 18px;
+        height: 18px;
+        border-radius: 9999px;
+        display: grid;
+        place-items: center;
+        font-size: 10px;
+        color: #fff;
+        background: var(--danger);
+        padding: 0 4px;
+      }
+
+      .placeholder {
+        width: var(--spell);
+        height: var(--spell);
+        border-radius: 10px;
+        border: 1px dashed #334155;
+        background: #0f172a;
+        display: grid;
+        place-items: center;
+        color: #cbd5e1;
+        font-size: 18px;
+        line-height: 1;
+      }
+      .placeholder:active {
+        transform: scale(0.98);
+      }
+
+      .choose {
+        border: 1px dashed #334155;
+        background: #0f172a;
+        color: #cbd5e1;
+        border-radius: 10px;
+        padding: 6px 8px;
+        font-size: 12px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 170px;
+      }
+      .choose:active {
+        transform: scale(0.98);
+      }
+
+      .clearBtn {
+        position: relative;
+        width: var(--clear);
+        height: var(--clear);
+        border-radius: 8px;
+        border: 1px solid #475569;
+        background: #1f2937;
+        color: #cbd5e1;
+        font-size: 12px;
+        display: grid;
+        place-items: center;
+        touch-action: manipulation;
+        user-select: none;
+        overflow: hidden;
+      }
+      .clearBtn .x {
+        position: relative;
+        z-index: 2;
+      }
+      .clearBtn .ring {
+        position: absolute;
+        inset: 0;
+        border-radius: 8px;
+        background: var(--danger);
+        opacity: 0.15;
+        transform: scaleX(var(--p, 0));
+        transform-origin: left;
+        transition: none;
+        z-index: 1;
+      }
+      .clearBtn.holding {
+        border-color: var(--danger);
+        color: var(--danger);
+      }
+
+      .overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.55);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 12px;
+        z-index: 50;
+      }
+      .picker {
+        background: #0b1220;
+        border: 1px solid #334155;
+        border-radius: 12px;
+        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.4);
+        width: min(520px, 96vw);
+        max-height: 100dvh;
+        display: flex;
+        flex-direction: column;
+      }
+      .head {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        padding: 8px 10px;
+        border-bottom: 1px solid #263042;
+        position: sticky;
+        top: 0;
+        background: #0b1220;
+        z-index: 2;
+      }
+      .body {
+        padding: 10px;
+        flex: 1;
+        min-height: 0;
+        overflow: auto;
+      }
+      .search {
+        flex: 1;
+        border: 1px solid #334155;
+        background: #0f172a;
+        color: #e5e7eb;
+        border-radius: 10px;
+        padding: 7px;
+      }
+      .champList {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(50px, 1fr));
+        gap: 8px;
+      }
+      .chItem {
+        display: grid;
+        gap: 4px;
+        justify-items: center;
+      }
+      .chItem img {
+        width: 44px;
+        height: 44px;
+        border-radius: 9px;
+        background: #0f172a;
+        object-fit: cover;
+        border: 1px solid #334155;
+      }
+      .chItem span {
+        font-size: 10px;
+        color: #cbd5e1;
+        text-align: center;
+      }
+      .iconGrid {
+        display: grid;
+        grid-template-columns: repeat(4, 56px);
+        gap: 10px;
+        justify-content: center;
+      }
+      .iconBtn2 {
+        width: 56px;
+        height: 56px;
+        border-radius: 10px;
+        border: 1px solid #334155;
+        background: #0f172a;
+        display: grid;
+        place-items: center;
+      }
+      .iconBtn2 img {
+        width: 42px;
+        height: 42px;
+        object-fit: contain;
+      }
+      .divider {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        color: #9ca3af;
+        font-size: 11px;
+        margin: 8px 0;
+      }
+      .divider::before,
+      .divider::after {
+        content: "";
+        flex: 1;
+        height: 1px;
+        background: #334155;
+      }
+      .recentsWrap {
+        background: #0f172a;
+        border: 1px solid #263042;
+        border-radius: 10px;
+        padding: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="overlayWrap">
+      <div class="card locked" id="card">
+        <div class="dragbar"></div>
+        <div class="bar">
+          <div class="spacer"></div>
+          <button
+            id="btnGear"
+            class="gear"
+            title="Réglages"
+            aria-label="Réglages"
+          >
+            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M19.14 12.94a7.49 7.49 0 0 0 .05-.94 7.49 7.49 0 0 0-.05-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.42 7.42 0 0 0-1.63-.94l-.36-2.54A.5.5 0 0 0 13.9 1h-3.8a.5.5 0 0 0-.49.4l-.36 2.54c-.58.23-1.12.54-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.71 7.96a.5.5 0 0 0 .12.64l2.03 1.58c-.03.31-.06.62-.06.94 0 .32.03.63.06.94L2.83 13.64a.5.5 0 0 0-.12.64l1.92 3.32c.13.22.39.31.6.22l2.39-.96c.5.4 1.05.73 1.63.95l.36 2.54c.04.24.25.4.49.4h3.8c.24 0 .45-.16.49-.4l.36-2.54c.58-.22 1.13-.55 1.63-.95l2.39.96c.22.09.47 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58ZM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7Z"
+              />
+            </svg>
+          </button>
+          <div id="menu" class="menu">
+            <div class="menuRow">
+              <span>Bip de fin</span
+              ><input id="beepToggle" class="switch" type="checkbox" />
+            </div>
+            <div class="menuRow">
+              <span>Taille UI</span
+              ><input
+                id="scale"
+                type="range"
+                min="85"
+                max="120"
+                value="100"
+                style="accent-color: #10b981"
+              />
+            </div>
+            <div class="menuRow">
+              <span>Opacité</span
+              ><input
+                id="opacity"
+                type="range"
+                min="0"
+                max="100"
+                value="90"
+                style="accent-color: #10b981"
+              />
+            </div>
+            <div class="menuRow">
+              <button
+                id="testBeep"
+                class="iconBtn2"
+                style="width: auto; height: auto; padding: 4px 8px"
+              >
+                Test bip
+              </button>
+            </div>
+            <div class="menuRow">
+              <button
+                id="clearAll"
+                class="iconBtn2 danger"
+                style="width: auto; height: auto; padding: 4px 8px"
+                title="Appui long"
+              >
+                Clear All
+              </button>
+            </div>
+            <div class="menuRow">
+              <label style="display: flex; align-items: center; gap: 6px"
+                ><input id="lockToggle" type="checkbox" checked /> Verrouiller
+                la position</label
+              >
+            </div>
+            <div class="small">Tap = start/stop • Appui long = modifier</div>
+          </div>
+        </div>
+
+        <div id="board"></div>
+      </div>
+    </div>
+
+    <!-- SPELL PICKER -->
+    <div id="spellOverlay" class="overlay">
+      <div class="picker" id="spellPicker" style="width: min(340px, 92vw)">
+        <div class="head">
+          <strong style="font-size: 12.5px">Changer le sort</strong>
+          <div class="spacer"></div>
+          <button
+            id="spClose"
+            class="iconBtn2"
+            style="width: auto; height: auto; padding: 4px 8px"
+          >
+            Fermer
+          </button>
+        </div>
+        <div class="body"><div id="spellGrid" class="iconGrid"></div></div>
+      </div>
+    </div>
+
+    <!-- CHAMP PICKER -->
+    <div id="champOverlay" class="overlay">
+      <div id="champCard" class="picker">
+        <div id="champHead" class="head">
+          <input
+            id="chSearch"
+            class="search"
+            placeholder="Rechercher un champion…"
+          />
+          <button
+            id="chClose"
+            class="iconBtn2"
+            style="width: auto; height: auto; padding: 4px 8px"
+          >
+            Fermer
+          </button>
+        </div>
+        <div id="champBody" class="body">
+          <div id="chRecents" class="recentsWrap" style="display: none">
+            <div style="color: #cbd5e1; font-size: 11px; margin: 0 0 6px 2px">
+              Récents
+            </div>
+            <div id="chRecentsGrid" class="champList"></div>
+          </div>
+          <div id="sepAll" class="divider" style="display: none">
+            Tous les champions
+          </div>
+          <div id="chAll" class="champList"></div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      /* PWA minimal (facultatif) */
+      (function () {
+        const manifest = {
+          name: "LoL Overlay Condensé",
+          short_name: "LoL Overlay",
+          start_url: "./",
+          display: "standalone",
+          background_color: "#0b1220",
+          theme_color: "#0b1220",
+        };
+        const url = URL.createObjectURL(
+          new Blob([JSON.stringify(manifest)], { type: "application/json" })
+        );
+        const l = document.createElement("link");
+        l.rel = "manifest";
+        l.href = url;
+        document.head.appendChild(l);
+        if ("serviceWorker" in navigator) {
+          const sw =
+            "const C='overlaypwa-v3';self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll([location.href.split('#')[0]])).then(()=>self.skipWaiting()))});self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(a=>Promise.all(a.map(k=>k===C?null:caches.delete(k)))))})";
+          const swu = URL.createObjectURL(
+            new Blob([sw], { type: "text/javascript" })
+          );
+          navigator.serviceWorker
+            .register(swu, { scope: "./" })
+            .catch(() => {});
+        }
+      })();
+    </script>
+
+    <script>
+      (function () {
+        const card = document.getElementById("card");
+        const board = document.getElementById("board");
+        const btnGear = document.getElementById("btnGear");
+        const menu = document.getElementById("menu");
+        const beepToggle = document.getElementById("beepToggle");
+        const scale = document.getElementById("scale");
+        const opacity = document.getElementById("opacity");
+        const testBeep = document.getElementById("testBeep");
+        const clearAll = document.getElementById("clearAll");
+        const lockToggle = document.getElementById("lockToggle");
+
+        const spellOverlay = document.getElementById("spellOverlay");
+        const spClose = document.getElementById("spClose");
+        const spellGrid = document.getElementById("spellGrid");
+        const spellPicker = document.getElementById("spellPicker");
+
+        const champOverlay = document.getElementById("champOverlay");
+        const champCard = document.getElementById("champCard");
+        const champHead = document.getElementById("champHead");
+        const champBody = document.getElementById("champBody");
+        const chClose = document.getElementById("chClose");
+        const chSearch = document.getElementById("chSearch");
+        const chRecentsWrap = document.getElementById("chRecents");
+        const chRecentsGrid = document.getElementById("chRecentsGrid");
+        const sepAll = document.getElementById("sepAll");
+        const chAll = document.getElementById("chAll");
+
+        /* Auto-fit (taille de la fenêtre = taille de la carte) */
+        function resizeToCard() {
+          const r = card.getBoundingClientRect();
+          if (window.overlay && window.overlay.resizeToContent) {
+            window.overlay.resizeToContent(r.width, r.height);
+          }
+        }
+        // Étendre temporairement si un élément flotte (menu / pickers)
+        function resizeToInclude(el) {
+          if (!el) return;
+          const rc = card.getBoundingClientRect();
+          const re = el.getBoundingClientRect();
+          const w = Math.max(rc.width, re.right - rc.left + 8);
+          const h = Math.max(rc.height, re.bottom - rc.top + 8);
+          if (window.overlay && window.overlay.resizeToContent) {
+            window.overlay.resizeToContent(Math.ceil(w), Math.ceil(h));
+          }
+        }
+        function shrinkBackToCard() {
+          resizeToCard();
+        }
+
+        new ResizeObserver(resizeToCard).observe(card);
+        setTimeout(resizeToCard, 60);
+
+        /* Verrouillage / déplacement — persisté */
+        const SETTINGS = "lol_overlay_settings_v3";
+        function applyLockUI() {
+          card.classList.toggle("locked", !!lockToggle.checked);
+          card.classList.toggle("unlocked", !lockToggle.checked);
+        }
+        function saveSettings() {
+          localStorage.setItem(
+            SETTINGS,
+            JSON.stringify({
+              beepEnabled,
+              scale: +scale.value,
+              opacity: +opacity.value,
+              locked: !!lockToggle.checked,
+            })
+          );
+        }
+        function loadSettings() {
+          try {
+            const s = JSON.parse(localStorage.getItem(SETTINGS) || "{}");
+            beepEnabled = s.beepEnabled !== false;
+            beepToggle.checked = beepEnabled;
+            const sc = +s.scale || 100;
+            scale.value = sc;
+            card.style.transform = "scale(" + sc / 100 + ")";
+            const op = Number.isFinite(+s.opacity) ? +s.opacity : 90;
+            opacity.value = op;
+            setAlpha();
+            lockToggle.checked = s.locked !== false;
+            applyLockUI();
+          } catch {}
+        }
+        lockToggle.addEventListener("change", () => {
+          applyLockUI();
+          saveSettings();
+        });
+
+        /* Menu */
+        btnGear.onclick = (e) => {
+          e.stopPropagation();
+          const open = !menu.style.display;
+          menu.style.display = open ? "block" : "";
+          if (open) resizeToInclude(menu);
+          else shrinkBackToCard();
+        };
+        document.addEventListener("click", (e) => {
+          if (!menu.contains(e.target) && e.target !== btnGear) {
+            const wasOpen = !!menu.style.display;
+            menu.style.display = "";
+            if (wasOpen) shrinkBackToCard();
+          }
+        });
+
+        /* Audio — bip solide */
+        let audioCtx = null,
+          beepEnabled = true;
+        function ensureAudio() {
+          if (!audioCtx) {
+            try {
+              audioCtx = new (window.AudioContext ||
+                window.webkitAudioContext)();
+            } catch {}
+          }
+          if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+        }
+        function beep() {
+          if (!audioCtx || !beepEnabled) return;
+          const ctx = audioCtx,
+            now = ctx.currentTime;
+          const o = ctx.createOscillator(),
+            g = ctx.createGain();
+          o.type = "sine";
+          o.frequency.setValueAtTime(880, now);
+          g.gain.setValueAtTime(0.0001, now);
+          g.gain.exponentialRampToValueAtTime(0.22, now + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+          o.connect(g).connect(ctx.destination);
+          o.start(now);
+          o.stop(now + 0.2);
+          if (navigator.vibrate) navigator.vibrate(18);
+        }
+        document.addEventListener(
+          "pointerdown",
+          () => {
+            ensureAudio();
+          },
+          { once: true }
+        );
+
+        beepToggle.onchange = () => {
+          beepEnabled = beepToggle.checked;
+          if (beepEnabled) ensureAudio();
+          saveSettings();
+        };
+        document.getElementById("testBeep").onclick = () => {
+          ensureAudio();
+          beep();
+        };
+        scale.oninput = () => {
+          card.style.transform = "scale(" + scale.value / 100 + ")";
+          saveSettings();
+          resizeToCard();
+        };
+        opacity.oninput = () => {
+          setAlpha();
+          saveSettings();
+        };
+        function setAlpha() {
+          const a = Math.max(0, Math.min(100, +opacity.value)) / 100;
+          document.documentElement.style.setProperty("--alpha", String(a));
+          resizeToCard();
+        }
+
+        loadSettings();
+
+        /* Data */
+        let version = null,
+          champs = [],
+          spellsById = {},
+          rows = [];
+        const STORAGE = "lol_overlay_compact_v2";
+        const RECENTS = "lol_overlay_recents_v1";
+        let recent = [];
+        try {
+          recent = JSON.parse(localStorage.getItem(RECENTS) || "[]");
+        } catch {
+          recent = [];
+        }
+
+        const ALLOWED = new Set([
+          "SummonerFlash",
+          "SummonerTeleport",
+          "SummonerHeal",
+          "SummonerBarrier",
+          "SummonerExhaust",
+          "SummonerSmite",
+          "SummonerDot",
+          "SummonerHaste",
+          "SummonerBoost",
+        ]);
+        const DEFAULT_CD = {
+          SummonerFlash: 300,
+          SummonerTeleport: 360,
+          SummonerHeal: 240,
+          SummonerBarrier: 180,
+          SummonerExhaust: 210,
+          SummonerSmite: 90,
+          SummonerDot: 180,
+          SummonerHaste: 210,
+          SummonerBoost: 210,
+        };
+
+        const ddragon = (p) =>
+          version
+            ? "https://ddragon.leagueoflegends.com/cdn/" + version + "/" + p
+            : "";
+        const cd = (id) => {
+          const sp = spellsById[id];
+          if (sp && sp.cooldown && sp.cooldown.length) return +sp.cooldown[0];
+          if (sp && sp.cooldownBurn)
+            return +String(sp.cooldownBurn).split("/")[0];
+          return DEFAULT_CD[id] || 0;
+        };
+        const badge = (rem) =>
+          rem >= 60 ? Math.ceil(rem / 60) + "m" : rem > 0 ? rem + "s" : "";
+
+        (async function init() {
+          try {
+            const vers = await (
+              await fetch(
+                "https://ddragon.leagueoflegends.com/api/versions.json"
+              )
+            ).json();
+            version = vers[0];
+            const ch = await (
+              await fetch(
+                "https://ddragon.leagueoflegends.com/cdn/" +
+                  version +
+                  "/data/en_US/champion.json"
+              )
+            ).json();
+            champs = Object.values(ch.data)
+              .map((c) => ({ id: c.id, name: c.name, image: c.image.full }))
+              .sort((a, b) => a.name.localeCompare(b.name));
+            const sj = await (
+              await fetch(
+                "https://ddragon.leagueoflegends.com/cdn/" +
+                  version +
+                  "/data/en_US/summoner.json"
+              )
+            ).json();
+            Object.values(sj.data).forEach((sp) => {
+              if (ALLOWED.has(sp.id))
+                spellsById[sp.id] = {
+                  id: sp.id,
+                  name: sp.name,
+                  image: sp.image.full,
+                  cooldown: sp.cooldown,
+                  cooldownBurn: sp.cooldownBurn,
+                };
+            });
+            rows = JSON.parse(localStorage.getItem(STORAGE) || "[]");
+            if (!Array.isArray(rows) || rows.length !== 5)
+              rows = new Array(5).fill(null);
+            render();
+          } catch (e) {
+            console.error(e);
+          }
+        })();
+
+        function persist() {
+          localStorage.setItem(STORAGE, JSON.stringify(rows));
+        }
+
+        /* Timers */
+        setInterval(() => {
+          let changed = false,
+            shouldBeep = false;
+          rows = rows.map((r) => {
+            if (!r || !r.id) return r;
+            const now = Date.now();
+            const timers = { ...(r.timers || {}) };
+            (r.spells || []).forEach((k) => {
+              if (!k || !timers[k]?.end) return;
+              const prev =
+                timers[k].remaining ??
+                Math.max(0, Math.round((timers[k].end - (now - 250)) / 1000));
+              const rem = Math.max(0, Math.round((timers[k].end - now) / 1000));
+              if (prev > 0 && rem === 0) shouldBeep = true;
+              if ((timers[k].remaining || 0) !== rem) changed = true;
+              timers[k] = { ...timers[k], remaining: rem };
+            });
+            return { ...r, timers };
+          });
+          if (changed) render(false);
+          if (shouldBeep) {
+            ensureAudio();
+            beep();
+          }
+        }, 250);
+
+        /* Pickers */
+        function openSpellPicker(rowIdx, slotIdx) {
+          spellGrid.innerHTML = "";
+          Object.values(spellsById)
+            .sort((a, b) => a.name.localeCompare(b.name))
+            .forEach((sp) => {
+              const b = document.createElement("button");
+              b.className = "iconBtn2";
+              b.innerHTML =
+                '<img src="' +
+                ddragon("img/spell/" + sp.image) +
+                '" alt="' +
+                sp.id +
+                '">';
+              b.onclick = () => {
+                const r = rows[rowIdx];
+                if (!r) return;
+                const old = (r.spells || [])[slotIdx];
+                if (old && r.timers && r.timers[old])
+                  r.timers[old] = { end: 0, remaining: 0 };
+                setSpellAt(rowIdx, slotIdx, sp.id);
+                closeSpellPicker();
+              };
+              spellGrid.appendChild(b);
+            });
+          spellOverlay.style.display = "flex";
+          resizeToInclude(spellPicker);
+        }
+        function closeSpellPicker() {
+          spellOverlay.style.display = "none";
+          shrinkBackToCard();
+        }
+        spClose.onclick = closeSpellPicker;
+        spellOverlay.addEventListener("click", (e) => {
+          if (e.target === spellOverlay) closeSpellPicker();
+        });
+
+        let champTarget = -1;
+        function openChampPicker(rowIdx) {
+          champTarget = rowIdx;
+          chSearch.value = "";
+          renderChampPicker("");
+          champOverlay.style.display = "flex";
+          adjustChampCard();
+          resizeToInclude(champCard);
+          setTimeout(() => {
+            chSearch.focus({ preventScroll: true });
+          }, 30);
+        }
+        function closeChampPicker() {
+          champOverlay.style.display = "none";
+          shrinkBackToCard();
+        }
+        chClose.onclick = closeChampPicker;
+        champOverlay.addEventListener("click", (e) => {
+          if (e.target === champOverlay) closeChampPicker();
+        });
+
+        function renderChampPicker(filter) {
+          const f = (filter || "").trim().toLowerCase();
+          chRecentsGrid.innerHTML = "";
+          chAll.innerHTML = "";
+          const rec = recent
+            .slice(0, 8)
+            .map((id) => champs.find((c) => c.id === id))
+            .filter(Boolean);
+          if (rec.length) {
+            chRecentsWrap.style.display = "block";
+            sepAll.style.display = "flex";
+            rec.forEach((c) => {
+              const el = document.createElement("div");
+              el.className = "chItem";
+              el.innerHTML =
+                '<img src="' +
+                ddragon("img/champion/" + c.image) +
+                '"><span>' +
+                c.name +
+                "</span>";
+              el.onclick = () => selectChampion(c.id);
+              chRecentsGrid.appendChild(el);
+            });
+          } else {
+            chRecentsWrap.style.display = "none";
+            sepAll.style.display = "none";
+          }
+          (!f
+            ? champs
+            : champs.filter((c) => c.name.toLowerCase().includes(f))
+          ).forEach((c) => {
+            const el = document.createElement("div");
+            el.className = "chItem";
+            el.innerHTML =
+              '<img src="' +
+              ddragon("img/champion/" + c.image) +
+              '"><span>' +
+              c.name +
+              "</span>";
+            el.onclick = () => selectChampion(c.id);
+            chAll.appendChild(el);
+          });
+        }
+        function adjustChampCard() {
+          const vv = window.visualViewport;
+          const headH = champHead.getBoundingClientRect().height || 0;
+          if (vv) {
+            const usable = Math.floor(vv.height - 16);
+            champCard.style.maxHeight = usable + "px";
+            champBody.style.maxHeight =
+              Math.max(120, usable - headH - 10) + "px";
+          } else {
+            champCard.style.maxHeight = "100dvh";
+            champBody.style.maxHeight = "70vh";
+          }
+        }
+        if (window.visualViewport) {
+          window.visualViewport.addEventListener("resize", adjustChampCard);
+          window.visualViewport.addEventListener("scroll", adjustChampCard);
+        }
+
+        function selectChampion(id) {
+          if (champTarget < 0) return;
+          setChampionAt(champTarget, id);
+          recent = [id, ...recent.filter((x) => x !== id)].slice(0, 8);
+          localStorage.setItem(RECENTS, JSON.stringify(recent));
+          closeChampPicker();
+        }
+
+        /* Mutations */
+        function setChampionAt(i, id) {
+          if (!id) {
+            rows[i] = null;
+            persist();
+            render();
+            return;
+          }
+          const ch = champs.find((c) => c.id === id);
+          if (!ch) return;
+          rows[i] = { ...ch, spells: ["SummonerFlash", null], timers: {} };
+          persist();
+          render();
+        }
+        function setSpellAt(i, slot, spId) {
+          if (!rows[i]) return;
+          const s = (rows[i].spells || []).slice();
+          s[slot] = spId || null;
+          rows[i] = { ...rows[i], spells: s };
+          persist();
+          render();
+        }
+        function toggleTimer(i, spId) {
+          ensureAudio();
+          const r = rows[i];
+          if (!r) return;
+          const info = (r.timers && r.timers[spId]) || { remaining: 0 };
+          if ((info.remaining || 0) > 0) {
+            r.timers[spId] = { end: 0, remaining: 0 };
+          } else {
+            const t = cd(spId);
+            if (!t) return;
+            r.timers[spId] = { end: Date.now() + t * 1000, remaining: t };
+          }
+          rows[i] = { ...r };
+          persist();
+          render(false);
+        }
+        function clearRow(i) {
+          rows[i] = null;
+          persist();
+          render();
+        }
+
+        /* Clear long press (ligne & global) */
+        function attachHoldClear(button, idx) {
+          const HOLD = 600;
+          let raf = 0,
+            start = 0,
+            active = false;
+          const ring = document.createElement("div");
+          ring.className = "ring";
+          button.appendChild(ring);
+          const x = document.createElement("div");
+          x.className = "x";
+          x.textContent = "✕";
+          button.appendChild(x);
+          function reset() {
+            active = false;
+            start = 0;
+            button.classList.remove("holding");
+            button.style.setProperty("--p", "0");
+            if (raf) cancelAnimationFrame(raf);
+            raf = 0;
+          }
+          function step(t) {
+            if (!active) return;
+            if (!start) start = t;
+            const p = Math.min(1, (t - start) / HOLD);
+            button.style.setProperty("--p", String(p));
+            if (p >= 1) {
+              reset();
+              if (navigator.vibrate) navigator.vibrate(15);
+              clearRow(idx);
+              return;
+            }
+            raf = requestAnimationFrame(step);
+          }
+          button.onpointerdown = () => {
+            active = true;
+            button.classList.add("holding");
+            raf = requestAnimationFrame(step);
+          };
+          button.onpointerup =
+            button.onpointercancel =
+            button.onpointerleave =
+              () => {
+                reset();
+              };
+        }
+        (function attachHoldGlobal(btn, onDone) {
+          const HOLD = 750;
+          let raf = 0,
+            start = 0,
+            active = false;
+          const ring = document.createElement("div");
+          ring.className = "ring";
+          btn.appendChild(ring);
+          const label = btn.textContent;
+          function reset() {
+            active = false;
+            start = 0;
+            btn.classList.remove("holding");
+            btn.style.setProperty("--p", "0");
+            if (raf) cancelAnimationFrame(raf);
+            raf = 0;
+            btn.textContent = label;
+          }
+          function step(t) {
+            if (!active) return;
+            if (!start) start = t;
+            const p = Math.min(1, (t - start) / HOLD);
+            btn.style.setProperty("--p", String(p));
+            btn.textContent = p < 1 ? "Maintiens…" : "OK";
+            if (p >= 1) {
+              reset();
+              if (navigator.vibrate) navigator.vibrate(20);
+              onDone();
+              return;
+            }
+            raf = requestAnimationFrame(step);
+          }
+          btn.onpointerdown = () => {
+            active = true;
+            btn.classList.add("holding");
+            raf = requestAnimationFrame(step);
+          };
+          btn.onpointerup =
+            btn.onpointercancel =
+            btn.onpointerleave =
+              () => {
+                reset();
+              };
+        })(clearAll, () => {
+          rows = new Array(5).fill(null);
+          persist();
+          render();
+        });
+
+        /* Rendu */
+        function render(full = true) {
+          if (full) board.innerHTML = "";
+          const list = rows.length ? rows : new Array(5).fill(null);
+          if (full) {
+            list.forEach((r, idx) => {
+              const line = document.createElement("div");
+              line.className = "row" + (!r || !r.id ? " empty" : "");
+              if (!r || !r.id) {
+                const sid = document.createElement("div");
+                sid.className = "slot";
+                sid.textContent = idx + 1;
+                line.appendChild(sid);
+                const choose = document.createElement("button");
+                choose.className = "choose";
+                choose.textContent = "Choisir champion";
+                choose.onclick = () => openChampPicker(idx);
+                line.appendChild(choose);
+                const clr = document.createElement("button");
+                clr.className = "clearBtn";
+                clr.disabled = true;
+                clr.style.opacity = ".35";
+                const ring = document.createElement("div");
+                ring.className = "ring";
+                clr.appendChild(ring);
+                const x = document.createElement("div");
+                x.className = "x";
+                x.textContent = "✕";
+                clr.appendChild(x);
+                line.appendChild(clr);
+              } else {
+                const ico = document.createElement("img");
+                ico.className = "champ";
+                ico.src = ddragon("img/champion/" + r.image);
+                let hold = 0;
+                ico.addEventListener("pointerdown", () => {
+                  hold = setTimeout(() => openChampPicker(idx), 450);
+                });
+                ico.addEventListener("pointerup", () => clearTimeout(hold));
+                ico.addEventListener("pointerleave", () => clearTimeout(hold));
+                line.appendChild(ico);
+
+                [0, 1].forEach((slot) => {
+                  const spId =
+                    (r.spells || [])[slot] ||
+                    (slot === 0 ? "SummonerFlash" : "");
+                  if (!spId) {
+                    const p = document.createElement("button");
+                    p.className = "placeholder";
+                    p.title = slot === 0 ? "Choisir Flash" : "Choisir sort";
+                    p.textContent = "+";
+                    p.onclick = () => openSpellPicker(idx, slot);
+                    line.appendChild(p);
+                  } else {
+                    const b = document.createElement("button");
+                    b.className = "spell";
+                    const t = (r.timers || {})[spId] || { remaining: 0 };
+                    const rem = t.remaining || 0;
+                    b.classList.toggle("cd", rem > 0);
+                    b.classList.toggle("up", rem === 0);
+                    const img = document.createElement("img");
+                    img.src = ddragon(
+                      "img/spell/" +
+                        (spellsById[spId] ? spellsById[spId].image : "")
+                    );
+                    b.appendChild(img);
+                    if (rem > 0) {
+                      const bd = document.createElement("div");
+                      bd.className = "badge";
+                      bd.textContent = badge(rem);
+                      b.appendChild(bd);
+                    }
+                    let holdT = 0;
+                    b.addEventListener("pointerdown", () => {
+                      holdT = setTimeout(() => openSpellPicker(idx, slot), 450);
+                    });
+                    b.addEventListener("pointerup", () => clearTimeout(holdT));
+                    b.addEventListener("pointerleave", () =>
+                      clearTimeout(holdT)
+                    );
+                    b.onclick = () => toggleTimer(idx, spId);
+                    line.appendChild(b);
+                  }
+                });
+
+                const clr = document.createElement("button");
+                clr.className = "clearBtn";
+                attachHoldClear(clr, idx);
+                line.appendChild(clr);
+              }
+              board.appendChild(line);
+            });
+            resizeToCard();
+          } else {
+            const rowsEls = board.querySelectorAll(".row");
+            rowsEls.forEach((line, i) => {
+              const r = rows[i];
+              if (!r || !r.id) return;
+              const btns = line.querySelectorAll(".spell");
+              [0, 1].forEach((slot, bi) => {
+                const spId =
+                  (r.spells || [])[slot] || (slot === 0 ? "SummonerFlash" : "");
+                const b = btns[bi];
+                if (!b) return;
+                const t = (r.timers || {})[spId] || { remaining: 0 };
+                const rem = t.remaining || 0;
+                b.classList.toggle("cd", rem > 0);
+                b.classList.toggle("up", rem === 0);
+                let bd = b.querySelector(".badge");
+                if (rem > 0) {
+                  if (!bd) {
+                    bd = document.createElement("div");
+                    bd.className = "badge";
+                    b.appendChild(bd);
+                  }
+                  bd.textContent = badge(rem);
+                } else if (bd) {
+                  bd.remove();
+                }
+              });
+            });
+          }
+        }
+      })();
+    </script>
+  </body>
+</html>
